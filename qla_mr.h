@@ -1,11 +1,12 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * QLogic Fibre Channel HBA Driver
  * Copyright (c)  2003-2014 QLogic Corporation
- *
- * See LICENSE.qla2xxx for copyright and licensing details.
  */
 #ifndef __QLA_MR_H
 #define __QLA_MR_H
+
+#include "qla_dsd.h"
 
 /*
  * The PCI VendorID and DeviceID for our board.
@@ -27,7 +28,7 @@ struct cmd_type_7_fx00 {
 	uint16_t reserved_1;
 
 	__le16 tgt_idx;		/* Target Idx. */
-	__le16 timeout;		/* Command timeout. */
+	uint16_t timeout;		/* Command timeout. */
 
 	__le16 dseg_count;		/* Data segment count. */
 	uint8_t	scsi_rsp_dsd_len;
@@ -46,8 +47,7 @@ struct cmd_type_7_fx00 {
 	uint8_t fcp_cdb[MAX_CMDSZ];	/* SCSI command words. */
 	__le32 byte_count;		/* Total byte count. */
 
-	__le32 dseg_0_address[2];	/* Data segment 0 address. */
-	__le32 dseg_0_len;		/* Data segment 0 length. */
+	struct dsd64 dsd;
 };
 
 #define	STATUS_TYPE_FX00	0x01		/* Status entry. */
@@ -66,12 +66,12 @@ struct sts_entry_fx00 {
 	__le32 residual_len;		/* FW calc residual transfer length. */
 
 	uint16_t reserved_1;
-	__le16 state_flags;		/* State flags. */
+	uint16_t state_flags;		/* State flags. */
 
 	uint16_t reserved_2;
 	__le16 scsi_status;		/* SCSI status. */
 
-	__le32 sense_len;		/* FCP SENSE length. */
+	uint32_t sense_len;		/* FCP SENSE length. */
 	uint8_t data[32];		/* FCP response/sense information. */
 };
 
@@ -95,7 +95,7 @@ struct tsk_mgmt_entry_fx00 {
 	uint8_t sys_define;
 	uint8_t entry_status;		/* Entry Status. */
 
-	__le32 handle;		/* System handle. */
+	uint32_t handle;		/* System handle. */
 
 	uint32_t reserved_0;
 
@@ -120,13 +120,13 @@ struct abort_iocb_entry_fx00 {
 	uint8_t sys_define;		/* System defined. */
 	uint8_t entry_status;		/* Entry Status. */
 
-	__le32 handle;		/* System handle. */
+	uint32_t handle;		/* System handle. */
 	__le32 reserved_0;
 
 	__le16 tgt_id_sts;		/* Completion status. */
 	__le16 options;
 
-	__le32 abort_handle;		/* System handle. */
+	uint32_t abort_handle;		/* System handle. */
 	__le32 reserved_2;
 
 	__le16 req_que_no;
@@ -143,16 +143,16 @@ struct ioctl_iocb_entry_fx00 {
 	uint32_t handle;		/* System handle. */
 	uint32_t reserved_0;		/* System handle. */
 
-	__le16 comp_func_num;
+	uint16_t comp_func_num;
 	__le16 fw_iotcl_flags;
 
 	__le32 dataword_r;		/* Data word returned */
-	__le64 adapid;		/* Adapter ID */
-	__le32 dataword_r_extra;
+	uint32_t adapid;		/* Adapter ID */
+	uint32_t dataword_r_extra;
 
 	__le32 seq_no;
 	uint8_t reserved_2[20];
-	__le32 residuallen;
+	uint32_t residuallen;
 	__le32 status;
 };
 
@@ -165,7 +165,7 @@ struct fxdisc_entry_fx00 {
 	uint8_t sys_define;		/* System Defined. */
 	uint8_t entry_status;		/* Entry Status. */
 
-	__le32 handle;		/* System handle. */
+	uint32_t handle;		/* System handle. */
 	__le32 reserved_0;		/* System handle. */
 
 	__le16 func_num;
@@ -176,10 +176,12 @@ struct fxdisc_entry_fx00 {
 	uint8_t flags;
 	uint8_t reserved_1;
 
-	__le32 dseg_rq_address[2];	/* Data segment 0 address. */
-	__le32 dseg_rq_len;		/* Data segment 0 length. */
-	__le32 dseg_rsp_address[2];	/* Data segment 1 address. */
-	__le32 dseg_rsp_len;		/* Data segment 1 length. */
+	/*
+	 * Use array size 1 below to prevent that Coverity complains about
+	 * the append_dsd64() calls for the two arrays below.
+	 */
+	struct dsd64 dseg_rq[1];
+	struct dsd64 dseg_rsp[1];
 
 	__le32 dataword;
 	__le32 adapid;
@@ -190,7 +192,7 @@ struct fxdisc_entry_fx00 {
 struct qlafx00_tgt_node_info {
 	uint8_t tgt_node_wwpn[WWN_SIZE];
 	uint8_t tgt_node_wwnn[WWN_SIZE];
-	__le32 tgt_node_state;
+	uint32_t tgt_node_state;
 	uint8_t reserved[128];
 	uint32_t reserved_1[8];
 	uint64_t reserved_2[4];
@@ -208,32 +210,32 @@ struct qlafx00_tgt_node_info {
 struct port_info_data {
 	uint8_t         port_state;
 	uint8_t         port_type;
-	__le16          port_identifier;
-	__le32          up_port_state;
+	uint16_t        port_identifier;
+	uint32_t        up_port_state;
 	uint8_t         fw_ver_num[32];
 	uint8_t         portal_attrib;
-	__le16          host_option;
+	uint16_t        host_option;
 	uint8_t         reset_delay;
 	uint8_t         pdwn_retry_cnt;
-	__le16          max_luns2tgt;
+	uint16_t        max_luns2tgt;
 	uint8_t         risc_ver;
 	uint8_t         pconn_option;
-	__le16          risc_option;
-	__le16          max_frame_len;
-	__le16          max_iocb_alloc;
-	__le16          exec_throttle;
+	uint16_t        risc_option;
+	uint16_t        max_frame_len;
+	uint16_t        max_iocb_alloc;
+	uint16_t        exec_throttle;
 	uint8_t         retry_cnt;
 	uint8_t         retry_delay;
 	uint8_t         port_name[8];
 	uint8_t         port_id[3];
 	uint8_t         link_status;
 	uint8_t         plink_rate;
-	__le32          link_config;
-	__le16          adap_haddr;
+	uint32_t        link_config;
+	uint16_t        adap_haddr;
 	uint8_t         tgt_disc;
 	uint8_t         log_tout;
 	uint8_t         node_name[8];
-	__le16          erisc_opt1;
+	uint16_t        erisc_opt1;
 	uint8_t         resp_acc_tmr;
 	uint8_t         intr_del_tmr;
 	uint8_t         erisc_opt2;
@@ -258,7 +260,7 @@ struct port_info_data {
 #define DOMNAME_LENGTH              64
 
 struct host_system_info {
-	__le32  os_type;
+	uint32_t os_type;
 	char    sysname[SYSNAME_LENGTH];
 	char    nodename[NODENAME_LENGTH];
 	char    release[RELEASE_LENGTH];
@@ -271,7 +273,7 @@ struct host_system_info {
 
 struct register_host_info {
 	struct host_system_info     hsi;	/* host system info */
-	__le64          utc;			/* UTC (system time) */
+	uint64_t        utc;			/* UTC (system time) */
 	uint32_t        reserved[64];		/* future additions */
 } __packed;
 
@@ -280,8 +282,8 @@ struct register_host_info {
 #define QLAFX00_TGT_NODE_LIST_SIZE (sizeof(uint32_t) * 32)
 
 struct config_info_data {
-	uint8_t		model_num[16];
-	uint8_t		model_description[80];
+	uint8_t		model_num[16] __nonstring;
+	uint8_t		model_description[80] __nonstring;
 	uint8_t		reserved0[160];
 	uint8_t		symbolic_name[64];
 	uint8_t		serial_num[32];
@@ -298,22 +300,22 @@ struct config_info_data {
 	uint8_t		log_level;
 	uint8_t		reserved2[2];
 
-	__le32		log_size;
+	uint32_t	log_size;
 
 	uint8_t		tgt_pres_mode;
 	uint8_t		iqn_flags;
 	uint8_t		lun_mapping;
 
-	__le64		adapter_id;
+	uint64_t	adapter_id;
 
-	__le32		cluster_key_len;
+	uint32_t	cluster_key_len;
 	uint8_t		cluster_key[16];
 
-	__le64		cluster_master_id;
-	__le64		cluster_slave_id;
+	uint64_t	cluster_master_id;
+	uint64_t	cluster_slave_id;
 	uint8_t		cluster_flags;
-	__le32		enabled_capabilities;
-	__le32		nominal_temp_value;
+	uint32_t	enabled_capabilities;
+	uint32_t	nominal_temp_value;
 } __packed;
 
 #define FXDISC_GET_CONFIG_INFO		0x01
@@ -360,47 +362,47 @@ struct config_info_data {
 #define CONTINUE_A64_TYPE_FX00	0x03	/* Continuation entry. */
 
 #define QLAFX00_SET_HST_INTR(ha, value) \
-	WRT_REG_DWORD((ha)->cregbase + QLAFX00_HST_TO_HBA_REG, \
+	wrt_reg_dword((ha)->cregbase + QLAFX00_HST_TO_HBA_REG, \
 	value)
 
 #define QLAFX00_CLR_HST_INTR(ha, value) \
-	WRT_REG_DWORD((ha)->cregbase + QLAFX00_HBA_TO_HOST_REG, \
+	wrt_reg_dword((ha)->cregbase + QLAFX00_HBA_TO_HOST_REG, \
 	~value)
 
 #define QLAFX00_RD_INTR_REG(ha) \
-	RD_REG_DWORD((ha)->cregbase + QLAFX00_HBA_TO_HOST_REG)
+	rd_reg_dword((ha)->cregbase + QLAFX00_HBA_TO_HOST_REG)
 
 #define QLAFX00_CLR_INTR_REG(ha, value) \
-	WRT_REG_DWORD((ha)->cregbase + QLAFX00_HBA_TO_HOST_REG, \
+	wrt_reg_dword((ha)->cregbase + QLAFX00_HBA_TO_HOST_REG, \
 	~value)
 
 #define QLAFX00_SET_HBA_SOC_REG(ha, off, val)\
-	WRT_REG_DWORD((ha)->cregbase + off, val)
+	wrt_reg_dword((ha)->cregbase + off, val)
 
 #define QLAFX00_GET_HBA_SOC_REG(ha, off)\
-	RD_REG_DWORD((ha)->cregbase + off)
+	rd_reg_dword((ha)->cregbase + off)
 
 #define QLAFX00_HBA_RST_REG(ha, val)\
-	WRT_REG_DWORD((ha)->cregbase + QLAFX00_HST_RST_REG, val)
+	wrt_reg_dword((ha)->cregbase + QLAFX00_HST_RST_REG, val)
 
 #define QLAFX00_RD_ICNTRL_REG(ha) \
-	RD_REG_DWORD((ha)->cregbase + QLAFX00_HBA_ICNTRL_REG)
+	rd_reg_dword((ha)->cregbase + QLAFX00_HBA_ICNTRL_REG)
 
 #define QLAFX00_ENABLE_ICNTRL_REG(ha) \
-	WRT_REG_DWORD((ha)->cregbase + QLAFX00_HBA_ICNTRL_REG, \
+	wrt_reg_dword((ha)->cregbase + QLAFX00_HBA_ICNTRL_REG, \
 	(QLAFX00_GET_HBA_SOC_REG(ha, QLAFX00_HBA_ICNTRL_REG) | \
 	 QLAFX00_ICR_ENB_MASK))
 
 #define QLAFX00_DISABLE_ICNTRL_REG(ha) \
-	WRT_REG_DWORD((ha)->cregbase + QLAFX00_HBA_ICNTRL_REG, \
+	wrt_reg_dword((ha)->cregbase + QLAFX00_HBA_ICNTRL_REG, \
 	(QLAFX00_GET_HBA_SOC_REG(ha, QLAFX00_HBA_ICNTRL_REG) & \
 	 QLAFX00_ICR_DIS_MASK))
 
 #define QLAFX00_RD_REG(ha, off) \
-	RD_REG_DWORD((ha)->cregbase + off)
+	rd_reg_dword((ha)->cregbase + off)
 
 #define QLAFX00_WR_REG(ha, off, val) \
-	WRT_REG_DWORD((ha)->cregbase + off, val)
+	wrt_reg_dword((ha)->cregbase + off, val)
 
 struct qla_mt_iocb_rqst_fx00 {
 	__le32 reserved_0;

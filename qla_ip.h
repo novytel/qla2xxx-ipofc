@@ -446,6 +446,6 @@ struct ip_load_pool_24xx {
 void qla24xx_ip_send_complete(scsi_qla_host_t *ha, uint32_t handle,
     uint16_t comp_status);
 
-void qla24xx_ip_receive(scsi_qla_host_t *ha, struct ip_rec_entry_24xx *iprec_entry);
+void qla24xx_ip_receive(scsi_qla_host_t *ha, void *iprec_entry);
 
 #endif
