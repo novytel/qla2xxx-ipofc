@@ -214,6 +214,39 @@ openSUSE Tumbleweed, kernel 6.18.9-1-default, firmware 8.07.00.
    Modest improvement (1.37 → 1.42 Gbps). Remaining bottleneck is
    per-packet interrupt overhead (no NAPI).
 
+## Multi-Port Bonding
+
+Linux bonding (`bond0`) over multiple FC ports **requires a FC fabric switch**
+(Brocade, Cisco). Each point-to-point FC link is an isolated L2 domain — port A
+can only reach the single port physically cabled to it. With direct cross-links,
+a packet sent on fc1 can only reach fc3, never fc2, so round-robin striping
+across ports fails (ARP can't resolve, packets misrouted).
+
+With a fabric switch, all ports join the same L2 domain and bonding works
+normally. Use `mode balance-rr` (mode 0) for bandwidth aggregation — 2 bonded
+4Gb ports would yield ~2.8 Gbps aggregate TCP.
+
+For direct cross-links without a switch, alternatives are:
+- Single port at 1.4 Gbps (sufficient for most replication workloads)
+- Separate IP subnets per link pair with ECMP routing
+- Application-level striping (e.g. Longhorn can use multiple replica paths)
+
+## Firmware Compatibility Notes
+
+All tested ISP2432 firmware versions have IP support (BIT_1 set in
+`fw_attributes`). The driver loads firmware from `/lib/firmware/ql2400_fw.bin`
+(priority 1), falling back to card flash only if the file is missing. No
+firmware update is needed.
+
+| Card | Flash FW | Flash fw_attr | Running FW | Running fw_attr | IP |
+|------|----------|---------------|------------|-----------------|-----|
+| HPAE312A (HP OEM) | 4.00.90 | 0x130 | 8.07.00 | 0x9496 | Yes |
+| QLE2462 (standard) | 8.01.02 | 0x33922 | 8.07.00 | 0x9496 | Yes |
+
+**HP OEM cards (HPAE312A):** Work for IPoFC but lack MSI-X support (driver
+rejects SSVID 0x103C/0x7041). Fall back to legacy IO-APIC interrupts. Prefer
+standard QLE2460/QLE2462 for production.
+
 ## Known Limitations
 
 - No NAPI polling — interrupt per packet limits throughput to ~1.4 Gbps per port
@@ -222,6 +255,7 @@ openSUSE Tumbleweed, kernel 6.18.9-1-default, firmware 8.07.00.
 - No ISP2532 firmware with IP support is known to exist
 - Point-to-point only (no fabric switching tested)
 - Not tested with concurrent SCSI storage traffic on same port
+- Bonding requires FC fabric switch (see above)
 
 ## File Map
 
