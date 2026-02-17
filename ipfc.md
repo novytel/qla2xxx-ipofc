@@ -31,6 +31,7 @@ cat /sys/class/scsi_host/host*/fw_attr
 | Chip     | Generation | Firmware    | fw_attributes | BIT_1 (IP) | Status        |
 |----------|-----------|-------------|---------------|------------|---------------|
 | ISP2432  | 4Gb       | 4.00.23     | 0x07          | SET        | **Supported** |
+| ISP2432  | 4Gb       | 8.07.00     | 0x9496        | SET        | **Tested, 1.42 Gbps** |
 | ISP2532  | 8Gb       | 5.03.01     | 0xd5          | NOT SET    | No IP         |
 | ISP2532  | 8Gb       | 8.07.00     | 0x90d5        | NOT SET    | No IP         |
 
@@ -78,6 +79,15 @@ to the openSUSE 6.12 in-tree qla2xxx. Key changes:
 | `memcpy(dev->dev_addr, ...)`         | `dev_addr_set(dev, ...)`                          |
 | `.ndo_do_ioctl`                      | `.ndo_siocdevprivate`                             |
 | `cont_a64_entry_t.dseg_0_address[]`  | `cont_a64_entry_t.dsd[].address` (`struct dsd64`) |
+
+### Additional API migrations for kernel 6.18
+
+| Old API (6.12)                        | New API (6.18)                                    |
+|---------------------------------------|---------------------------------------------------|
+| `del_timer_sync()`                   | `timer_delete_sync()`                             |
+| `del_timer()`                        | `timer_delete()`                                  |
+| `from_timer()`                       | `timer_container_of()`                            |
+| `struct bin_attribute *`             | `const struct bin_attribute *` (sysfs callbacks)  |
 
 ### ISP25xx additions
 
@@ -141,7 +151,9 @@ sudo modprobe -r qla2xxx
 sudo modprobe qla2xxx   # restores in-tree driver
 ```
 
-## Test Results (2025-02-14)
+## Test Results
+
+### ISP2532 (2025-02-14)
 
 **Hardware:** QLE2564 (ISP2532, 8Gb quad-port) on bt38/bt39, openSUSE Leap 16.0,
 kernel 6.12.0-160000.9-default, firmware 8.07.00.
@@ -158,16 +170,58 @@ qla24xx_ip_initialize: MBC_INITIALIZE_IP failed 102 MB0 4001
 MB0=0x4001 = "Invalid Command" — the ISP2532 firmware does not implement the
 IP initialization mailbox command. `fw_attributes = 0x90d5`, BIT_1 (IP) = 0.
 
-**Conclusion:** Driver code is correct and ready. ISP2532 firmware lacks IP
-support. Need ISP2432 (4Gb) HBAs with IP-capable firmware to test IPoFC.
+**Conclusion:** ISP2532 firmware lacks IP support. No driver fix possible.
+
+### ISP2432 (2025-02-17)
+
+**Hardware:** 2x QLE2462 (ISP2432, 4Gb dual-port) cross-linked in same machine,
+openSUSE Tumbleweed, kernel 6.18.9-1-default, firmware 8.07.00.
+
+**Setup:** fc0 (192.0.2.1/30) in default namespace, fc2 (192.0.2.2/30) in
+`fc_test` network namespace, cross-linked via direct FC cable.
+
+**Results:**
+
+| Test                    | Throughput     | Retransmissions | Notes                    |
+|-------------------------|---------------|-----------------|--------------------------|
+| Ping                    | 0.17 ms RTT   | —               | Real wire latency        |
+| UDP 500 Mbps            | 500 Mbps       | 0% loss         |                          |
+| UDP 2 Gbps              | ~2 Gbps        | 0% loss         | Near line rate           |
+| UDP bidir 500M+500M     | 1 Gbps total   | 0% loss         |                          |
+| TCP (default MSS)       | **1.42 Gbps**  | **0**           | Single stream, sustained |
+| TCP 30s sustained       | 1.37 Gbps      | 1               | 4.78 GB transferred      |
+| TCP bidirectional       | 1.3 Gbps total | 0               | 320+971 Mbps             |
+
+**Bugs found and fixed during testing:**
+
+1. **MTU/frame size mismatch (root cause of jimmyH's ~700 Mbps ceiling):**
+   The ISP2432 firmware treats the configured MTU as the max FC-IP frame size
+   *including* the 24-byte LLC/SNAP `packet_header`. The driver was setting
+   Linux `dev->mtu = 4096`, allowing IP packets up to 4096 bytes. Combined
+   with the 24-byte header, `byte_count` in the IOCB could reach 4120,
+   exceeding the firmware's 4096-byte limit. This caused massive TCP
+   retransmissions (100+/sec) and collapsed throughput to ~18 Mbps.
+   **Fix:** `dev->mtu = qdev->mtu - sizeof(struct packet_header)` → 4072.
+   Exact threshold confirmed: MSS 4032 (byte_count=4096) works; MSS 4033
+   (byte_count=4097) fails.
+
+2. **Return code mismatch:** `qla24xx_send_packet()` returned
+   `QLA_MEMORY_ALLOC_FAILED` (0x103) on ring-full but `qla2xip_send()`
+   checked for `QL_STATUS_RESOURCE_ERROR` (3). Fixed but not the TCP cause
+   (path was never triggered in testing).
+
+3. **TX queue depth:** Increased `MAX_SEND_PACKETS` from 32 to 128.
+   Modest improvement (1.37 → 1.42 Gbps). Remaining bottleneck is
+   per-packet interrupt overhead (no NAPI).
 
 ## Known Limitations
 
-- 32-packet TX queue (`MAX_SEND_PACKETS`) — bursts can stall
-- ~700 Mbps throughput ceiling observed in prior ISP2432 testing
-- Memory leak on module unload (PoC quality)
+- No NAPI polling — interrupt per packet limits throughput to ~1.4 Gbps per port
+- No TSO/GSO — each packet submitted individually to firmware
+- No multi-queue / RSS — all traffic on single CPU
 - No ISP2532 firmware with IP support is known to exist
 - Point-to-point only (no fabric switching tested)
+- Not tested with concurrent SCSI storage traffic on same port
 
 ## File Map
 

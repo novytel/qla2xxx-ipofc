@@ -5127,6 +5127,7 @@ typedef struct scsi_qla_host {
 	struct edif_dbell e_dbell;
 	struct pur_core pur_cinfo;
 
+#define MAX_SEND_PACKETS		128	/* Maximum # send packets */
 	/* IPoFC support */
 	struct list_head ip_list;
 	struct {
@@ -5148,7 +5149,7 @@ typedef struct scsi_qla_host {
 		void *receive_packets_context;
 
 		/* Send tracking */
-		void *active_scb_q[32];		/* MAX_SEND_PACKETS */
+		void *active_scb_q[MAX_SEND_PACKETS];
 		uint32_t current_scb_q_idx;
 		uint32_t ipreq_cnt;
 

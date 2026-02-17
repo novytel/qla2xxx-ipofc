@@ -554,10 +554,10 @@ qla24xx_send_packet(scsi_qla_host_t *vha, struct send_cb *scb)
 
 	/* Low on resources, try again later */
 	spin_unlock_irqrestore(&ha->hardware_lock, flags);
-	printk(KERN_WARNING
+	printk_ratelimited(KERN_WARNING
 	    "%s: Low on resources, try again later...\n", __func__);
 
-	return QLA_MEMORY_ALLOC_FAILED;
+	return QL_STATUS_RESOURCE_ERROR;
 
 found_handle:
 

@@ -778,7 +778,13 @@ qla2xip_init(void)
 		    sizeof(struct packet_header);
 		qdev->header_size = DEFAULT_HEADER_SPLIT;
 
-		dev->mtu = qdev->mtu;
+		/*
+		 * The firmware treats the MTU as the max FC-IP frame size
+		 * including the 24-byte LLC/SNAP packet_header.  Subtract
+		 * it so the network stack never generates IP packets that
+		 * would push byte_count past the firmware limit.
+		 */
+		dev->mtu = qdev->mtu - sizeof(struct packet_header);
 		dev->tx_queue_len = MAX_SEND_PACKETS;
 		if (test_bit(BDI_64BIT_ADDRESSING, &qdev->options))
 			dev->features |= NETIF_F_HIGHDMA;
